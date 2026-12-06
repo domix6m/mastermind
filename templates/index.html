@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <title>Mastermind</title>
+  <style>
+    body {
+      background-color: #eef6fc;
+      color: #333333;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin-top: 40px;
+    }
+
+    h1 {
+      color: #2c3e50;
+    }
+
+    /* Proste pudełko z opisem gry */
+    .opis {
+      background-color: #ffffff;
+      border: 2px solid #a9cce3;
+      border-radius: 10px;
+      width: 400px;
+      margin: 20px auto;
+      padding: 15px;
+    }
+
+    /* Małe kółka w legendzie */
+    .kropka {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    /* Pola do wpisywania liczb */
+    .liczba {
+      width: 50px;
+      height: 50px;
+      font-size: 24px;
+      text-align: center;
+      border: 2px solid #a9cce3;
+      border-radius: 8px;
+      margin: 5px;
+    }
+
+    /* Duże koła z podpowiedziami */
+    .podpowiedzi {
+      margin-top: 20px;
+      margin-bottom: 20px;
+    }
+
+    .pin {
+      display: inline-block;
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background-color: #dce9f5;
+      border: 2px solid #a9cce3;
+      margin: 5px;
+    }
+
+    /* Kolory podpowiedzi */
+    .zielony  { background-color: #a3e4d7; }
+    .zolty    { background-color: #fcf3cf; }
+    .czerwony { background-color: #f5b7b1; }
+    .szary    { background-color: #d5dbdb; }
+
+    /* Przycisk */
+    button {
+      background-color: #aed6f1;
+      border: 2px solid #5dade2;
+      border-radius: 8px;
+      padding: 10px 25px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #85c1e9;
+    }
+  </style>
+</head>
+
+<body>
+
+    <h1>Gra Mastermind</h1>
+
+    <div class="opis">
+        <p><b>Jak grać?</b> Odgadnij 4 tajne liczby
+        z przedziału od 1 do 12.</p>
+
+        <p>
+            <span class="kropka zielony"></span> Dobra liczba i miejsce<br>
+            <span class="kropka zolty"></span> Dobra liczba, złe miejsce<br>
+            <span class="kropka czerwony"></span> Brak liczby w kodzie
+        </p>
+    </div>
+
+    <h3>Pozostałe próby: <span id="proby">10</span></h3>
+
+    <div>
+        <input type="text" class="liczba" maxlength="2">
+        <input type="text" class="liczba" maxlength="2">
+        <input type="text" class="liczba" maxlength="2">
+        <input type="text" class="liczba" maxlength="2">
+    </div>
+
+    <div class="podpowiedzi">
+        <div class="pin" id="pin-0"></div>
+        <div class="pin" id="pin-1"></div>
+        <div class="pin" id="pin-2"></div>
+        <div class="pin" id="pin-3"></div>
+    </div>
+
+    <button id="zgadnij">Sprawdź kod</button>
+    <button id="nowa-gra">Nowa gra</button>
+
+    <p id="komunikat"></p>
+
+    <h3>Historia prób</h3>
+    <div id="historia"></div>
+
+<script>
+
+    // Pobieranie elementów strony HTML
+    const pola = document.querySelectorAll(".liczba");
+    const przycisk = document.getElementById("zgadnij");
+    const nowaGra = document.getElementById("nowa-gra");
+
+    const komunikat = document.getElementById("komunikat");
+    const pozostaleProby = document.getElementById("proby");
+    const historia = document.getElementById("historia");
+
+
+    // FUNKCJA: Sprawdzanie kodu
+    // Uruchamia się po kliknięciu przycisku "Sprawdź kod".
+    // Pobiera liczby wpisane przez gracza i wysyła je do Pythona.
+
+    przycisk.addEventListener("click", async function() {
+
+        // Tworzymy pustą tablicę na liczby wpisane przez gracza.
+        let proba = [];
+
+        // Pobieramy wartości ze wszystkich czterech pól.
+        for (let i = 0; i < pola.length; i++) {
+            proba.push(pola[i].value);
+        }
+
+        try {
+
+            // Wysyłamy próbę do serwera Flask.
+            let odpowiedz = await fetch("/zgadnij", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({proba: proba})
+            });
+
+            // Odbieramy odpowiedź serwera i zamieniamy ją na dane JSON.
+            let wynik = await odpowiedz.json();
+
+            // Jeżeli serwer zwrócił błąd, wyświetlamy komunikat.
+            if (!odpowiedz.ok) {
+                komunikat.textContent = wynik.blad;
+                return;
+            }
+
+            // Przekazujemy wynik do funkcji wyświetlającej podpowiedzi.
+            pokazWynik(wynik);
+
+        } catch (blad) {
+
+            // Wyświetlamy komunikat, jeśli wystąpił problem z połączeniem.
+            komunikat.textContent = "Błąd połączenia z serwerem.";
+        }
+    });
+
+
+    // FUNKCJA: Wyświetlanie wyniku próby
+    // Aktualizuje liczbę pozostałych prób, kolory podpowiedzi,
+    // historię oraz komunikat o stanie gry.
+
+    function pokazWynik(wynik) {
+
+        // Aktualizujemy liczbę pozostałych prób.
+        pozostaleProby.textContent = wynik.pozostale_proby;
+
+
+        // WYŚWIETLANIE KOLORÓW
+
+        // Przechodzimy przez wszystkie podpowiedzi otrzymane z Pythona.
+        for (let i = 0; i < wynik.podpowiedzi.length; i++) {
+
+            // Pobieramy odpowiednie kółko na stronie.
+            let pin = document.getElementById("pin-" + i);
+
+            // Przypisujemy mu klasę odpowiadającą otrzymanemu kolorowi.
+            pin.className = "pin " + wynik.podpowiedzi[i];
+        }
+
+
+        // WYŚWIETLANIE HISTORII
+
+        // Usuwamy poprzednią zawartość historii.
+        historia.innerHTML = "";
+
+        // Przechodzimy przez wszystkie dotychczasowe próby.
+        for (let i = 0; i < wynik.historia.length; i++) {
+
+            // Pobieramy dane konkretnej próby.
+            let element = wynik.historia[i];
+
+            // Tworzymy nowy element HTML.
+            let wiersz = document.createElement("p");
+
+            // Wpisujemy numer próby oraz podane liczby.
+            wiersz.textContent = (i + 1) + ". Próba: " +
+                element.proba.join(", ");
+
+
+            // Dodajemy kolorowe kropki do historii.
+            for (let j = 0; j < element.podpowiedzi.length; j++) {
+
+                // Tworzymy nową kropkę.
+                let kropka = document.createElement("span");
+
+                // Przypisujemy jej klasę określającą kolor.
+                kropka.className = "kropka " + element.podpowiedzi[j];
+
+                // Dodajemy kropkę do wiersza historii.
+                wiersz.appendChild(kropka);
+            }
+
+            // Dodajemy cały wiersz do historii na stronie.
+            historia.appendChild(wiersz);
+        }
+
+
+        // SPRAWDZANIE STANU GRY
+
+        // Jeżeli gracz odgadł kod, wyświetlamy gratulacje.
+        if (wynik.wygrana) {
+
+            komunikat.textContent = "Gratulacje! Odkryłaś kod!";
+
+        // Jeżeli skończyły się próby, wyświetlamy prawidłowy kod.
+        } else if (wynik.koniec) {
+
+            komunikat.textContent = "Koniec gry! Kod: " + wynik.kod.join(", ");
+
+        // Jeżeli gra nadal trwa, zachęcamy do kolejnej próby.
+        } else {
+
+            komunikat.textContent = "Spróbuj ponownie!";
+        }
+
+
+        // BLOKOWANIE GRY
+
+        // Blokujemy przycisk, jeśli gra została zakończona.
+        przycisk.disabled = wynik.koniec;
+
+        // Blokujemy wszystkie pola do wpisywania liczb.
+        for (let i = 0; i < pola.length; i++) {
+            pola[i].disabled = wynik.koniec;
+        }
+    }
+
+
+    // FUNKCJA: Rozpoczęcie nowej gry
+    // Wysyła żądanie do Pythona, który losuje nowy kod.
+    // Następnie przywraca stronę do stanu początkowego.
+
+    nowaGra.addEventListener("click", async function() {
+
+        // Wysyłamy żądanie rozpoczęcia nowej gry.
+        await fetch("/nowa-gra", {
+            method: "POST"
+        });
+
+
+        // PRZYWRACANIE POCZĄTKOWEGO STANU
+
+        // Przywracamy początkową liczbę prób.
+        pozostaleProby.textContent = 10;
+
+        // Usuwamy poprzedni komunikat.
+        komunikat.textContent = "";
+
+        // Czyścimy historię.
+        historia.innerHTML = "";
+
+
+        // CZYŚCIMY POLA
+
+        // Przechodzimy przez wszystkie pola.
+        for (let i = 0; i < pola.length; i++) {
+
+            // Usuwamy wpisane liczby i odblokowujemy pola.
+            pola[i].value = "";
+            pola[i].disabled = false;
+        }
+
+
+        // PRZYWRACAMY KOLORY
+
+        // Pobieramy wszystkie kółka z podpowiedziami.
+        let piny = document.querySelectorAll(".pin");
+
+        // Przywracamy im domyślną klasę.
+        for (let i = 0; i < piny.length; i++) {
+            piny[i].className = "pin";
+        }
+
+        // Odblokowujemy przycisk sprawdzania kodu.
+        przycisk.disabled = false;
+    });
+
+</script>
+
+
+</body>
+</html>

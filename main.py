@@ -1,4 +1,6 @@
 import random
+from flask import Flask, render_template, request, jsonify, session
+import uuid
 
 DLUGOSC_KODU = 4
 MIN_CYFRA = 1
@@ -115,3 +117,54 @@ class Gra:
             "liczba_prob": LICZBA_PROB,
             "powtorzenia": POWTORZENIA,
         }
+
+app = Flask(__name__)
+app.secret_key = "mastermind-test"
+
+gry = {}
+
+
+def pobierz_gre():
+    game_id = session.get("game_id")
+
+    if game_id not in gry:
+        game_id = str(uuid.uuid4())
+        session["game_id"] = game_id
+        gry[game_id] = Gra()
+
+    return gry[game_id]
+
+
+@app.route("/")
+def strona_glowna():
+    pobierz_gre()
+    return render_template("index.html")
+
+
+@app.route("/zgadnij", methods=["POST"])
+def zgadnij():
+    gra = pobierz_gre()
+
+    dane = request.get_json()
+    proba = dane.get("proba")
+
+    try:
+        wynik = gra.zgadnij(proba)
+        return jsonify(wynik)
+
+    except BlednaProba as blad:
+        return jsonify({"blad": str(blad)}), 400
+
+
+@app.route("/nowa-gra", methods=["POST"])
+def nowa_gra():
+    game_id = str(uuid.uuid4())
+
+    session["game_id"] = game_id
+    gry[game_id] = Gra()
+
+    return jsonify(gry[game_id].stan())
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
